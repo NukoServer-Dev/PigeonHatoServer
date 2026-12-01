@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "Pigeon Hato Online Co-op",
+  "version": "1.0.0",
+  "description": "最大4人で鳩ゲームをオンライン協力プレイできるようにする拡張機能です。",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "wss://*/*",
+    "ws://*/*",
+    "http://*/*",
+    "https://*/*"
+  ],
+  "options_page": "options.html",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Pigeon Hato Online"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.gamedesign.jp/games/pigeon/*",
+        "http://www.gamedesign.jp/games/pigeon/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "inject.js"
+      ],
+      "matches": [
+        "https://www.gamedesign.jp/games/pigeon/*",
+        "http://www.gamedesign.jp/games/pigeon/*"
+      ]
+    }
+  ]
+}

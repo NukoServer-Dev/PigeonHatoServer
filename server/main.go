@@ -1,36 +1,88 @@
 package main
 
 import (
-	"encoding/json"
-	"fmt"
-	"log"
+	"context"
+	"errors"
+	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/joho/godotenv"
 
-	"pigeonhato/models"
+	"pigeonhato/api"
+	"pigeonhato/config"
+	"pigeonhato/rooms"
+	"pigeonhato/ws"
 )
 
 func main() {
-	if err := godotenv.Load(); err != nil {
-		log.Println(".env file not found, using system environment variables")
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo})))
+
+	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
+		slog.Warn("could not load .env", "error", err)
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		slog.Error("invalid configuration", "error", err)
+		os.Exit(1)
+	}
+	if cfg.GeneratedSecret {
+		slog.Warn("SESSION_SECRET is not set: a random secret was generated. Sessions invalidate on restart.")
 	}
 
-	addr := os.Getenv("ADDR")
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
-	http.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	done := make(chan struct{})
+	go func() {
+		<-ctx.Done()
+		close(done)
+	}()
 
-		w.WriteHeader(http.StatusOK)
-		if err := json.NewEncoder(w).Encode(models.HealthAPIResp{
-			Status: "ok",
-		}); err != nil {
-			http.Error(w, "エラーが発生しました。", http.StatusInternalServerError)
+	mgr := rooms.New(cfg)
+	hub := ws.New(cfg, mgr, done)
+	defer hub.Close()
+
+	mux := http.NewServeMux()
+	api.Register(mux, cfg, mgr, hub.Connections)
+	mux.Handle("/ws", hub)
+
+	srv := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	go func() {
+		ticker := time.NewTicker(2 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				mgr.Reap()
+			case <-done:
+				return
+			}
 		}
-	})
+	}()
 
-	fmt.Println("Server Start Up........")
+	slog.Info("server starting", "addr", cfg.Addr, "max_players", cfg.MaxPlayersPerRoom)
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownGracePeriod)
+		defer cancel()
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			slog.Warn("graceful shutdown failed", "error", err)
+		}
+	}()
 
-	log.Fatal(http.ListenAndServe(addr, nil))
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		slog.Error("server stopped", "error", err)
+		os.Exit(1)
+	}
+	slog.Info("server stopped cleanly")
 }
