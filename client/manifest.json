@@ -36,8 +36,8 @@
         "inject.js"
       ],
       "matches": [
-        "https://www.gamedesign.jp/games/pigeon/*",
-        "http://www.gamedesign.jp/games/pigeon/*"
+        "https://www.gamedesign.jp/*",
+        "http://www.gamedesign.jp/*"
       ]
     }
   ]

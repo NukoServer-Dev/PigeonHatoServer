@@ -49,5 +49,6 @@ click/move
 ## 注意点
 
 - 現在の ICE 設定は Google の公共 STUN のみです。Symetric NAT 等で接続できない場合は、TURN サーバーを追加してください。
+- `web_accessible_resources[].matches` は Chrome MV3 の仕様でパスが `/*` のみ有効です。ゲームページの絞り込みは `content_scripts.matches` 側で行っています。
 - 元サイトの DOM / グローバル変数名に依存しているため、サイト側の更新で動作しなくなる可能性があります。
 - `inject.js` はページワールドで動くため、ページ側スクリプトから改変される可能性があります。アンチチートの最終判断はサーバー側で行ってください。
